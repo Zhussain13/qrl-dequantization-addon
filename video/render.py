@@ -134,8 +134,8 @@ def scene1(t):
     glow_dot(0.5, 0.60 - 0.12 * k, 0.008, CYAN, a)
     cartpole(0.5, 0.18, 0.13, tr['x'][i], tr['th'][i], CYAN, alpha=a, force=(1 if tr['a'][i] else -1))
     caption('A quantum agent learns to balance a pole', 0.94, t, 0.4, size=30, weight='bold')
-    tag('4-qubit circuit (PQC)', 0.3, 0.585, t, 1.2, CYAN)
-    tag('push left / right', 0.68, 0.53, t, 2.2, INK, size=15)
+    tag('4-qubit quantum circuit', 0.3, 0.585, t, 1.2, CYAN, size=19)
+    tag('decides: push left or right', 0.70, 0.53, t, 2.2, INK, size=17)
 
 
 def scene2(t):
@@ -149,9 +149,9 @@ def scene2(t):
     X = 0.1 + 0.8 * (xs + 1) / 2
     caption("Its output is just a few waves added up", 0.965, t, 0.3, 4.3, size=27, weight='bold')
     caption('A classical kernel rebuilds it from simple bumps', 0.965, t, 4.6, size=26, weight='bold')
-    tag('quantum Q-function', 0.9, 0.42, t, 3.0, CYAN, size=16, ha='right')
-    tag('classical copy', 0.9, 0.18, t, 5.2, AMBER, size=16, ha='right')
-    tag('data points', 0.1, 0.12, t, 5.2, AMBER, size=14, ha='left')
+    tag('quantum output', 0.9, 0.42, t, 3.0, CYAN, size=19, ha='right')
+    tag('classical copy', 0.9, 0.18, t, 5.2, AMBER, size=19, ha='right')
+    tag('sample points', 0.1, 0.12, t, 5.2, AMBER, size=16, ha='left')
     # 1) orb + waves emerging
     a1 = seg(t, 0, 1.2)
     glow_dot(0.5, 0.86, 0.03 + 0.004 * np.sin(6 * t), CYAN, a1)
@@ -184,7 +184,7 @@ def scene2(t):
         glow_line(X, base + 0.12 * np.clip(recon, -1.3, 1.3), AMBER, lw=2.0, alpha=a3, z=4)
         if t > 7.6:
             glow_dot(0.5, 0.86, 0.03, GREEN, seg(t, 7.6, 8.3) * 0.8)
-            tag('same function, no quantum computer', 0.5, 0.06, t, 7.6, GREEN, size=19)
+            tag('same curve, no quantum computer', 0.5, 0.06, t, 7.6, GREEN, size=22)
 
 
 def scene3(t):
@@ -192,10 +192,10 @@ def scene3(t):
     trajectories; the kernel's decision surface forms from each, next to the quantum agent's."""
     reset()
     caption('Their proof assumes ideal data. I tested real data.', 0.95, t, 0.3, size=25, weight='bold')
-    tag("uniform samples (paper's setting)", 0.26, 0.86, t, 0.6, INK, size=16)
-    tag('real trajectories (my test)', 0.74, 0.86, t, 0.6, INK, size=16)
-    tag('kernel decision maps', 0.5, 0.375, t, 3.2, AMBER, size=15, t1=5.0)
-    tag("quantum agent's decision map", 0.5, 0.015 + 0.0, t, 5.4, CYAN, size=15)
+    tag("ideal: uniform samples", 0.26, 0.86, t, 0.6, INK, size=19)
+    tag('real: agent trajectories', 0.74, 0.86, t, 0.6, INK, size=19)
+    tag('what the classical kernel learns', 0.5, 0.375, t, 3.2, AMBER, size=17, t1=5.0)
+    tag("what the quantum agent learns", 0.5, 0.365, t, 5.4, CYAN, size=17)
     U = np.array(D['data_uniform']); T = np.array(D['data_traj'])
     boxes = [(0.06, 0.40), (0.54, 0.40)]
     w = h = 0.40
@@ -234,11 +234,11 @@ def scene4(t):
     reset()
     caption('Trainable encoding: the quantum spectrum shifts', 0.96, t, 0.3, 7.0, size=27, weight='bold')
     caption('...yet the fixed classical kernel still keeps up', 0.96, t, 7.3, size=27, weight='bold')
-    tag('quantum frequencies (trained)', 0.05, 0.89, t, 0.8, CYAN, size=15, ha='left', t1=6.9)
-    tag('kernel frequencies (fixed)', 0.05, 0.50, t, 0.8, AMBER, size=15, ha='left')
-    tag('mismatch', 0.95, 0.66, t, 3.0, ROSE, size=14, ha='right', t1=7.2)
-    tag('quantum', 0.28, 0.06, t, 4.0, CYAN, size=15)
-    tag('kernel', 0.72, 0.06, t, 4.0, AMBER, size=15)
+    tag('quantum frequencies (they move in training)', 0.05, 0.89, t, 0.8, CYAN, size=18, ha='left', t1=6.9)
+    tag('classical kernel frequencies (fixed)', 0.05, 0.50, t, 0.8, AMBER, size=18, ha='left')
+    tag('mismatch', 0.95, 0.66, t, 3.0, ROSE, size=17, ha='right', t1=7.2)
+    tag('quantum agent', 0.28, 0.06, t, 4.0, CYAN, size=19)
+    tag('classical kernel', 0.72, 0.06, t, 4.0, AMBER, size=19)
     fx = lambda f: 0.5 + f / 14.0
     fixed = D['comb_fixed']['pairs']; trained = D['comb_trained']['pairs']
     m = seg(t, 0.8, 3.6)
@@ -283,21 +283,25 @@ def scene5(t):
         frac = i / 500.0
         th = np.linspace(np.pi / 2, np.pi / 2 - 2 * np.pi * frac, 100)
         glow_line(cx + 0.045 * np.cos(th), 0.93 + 0.045 * np.sin(th), col, lw=2.0, alpha=a)
-    caption('Head to head on CartPole', 0.53, t, 0.3, size=24, weight='bold')
-    tag('quantum agent', 0.27, 0.605, t, 0.5, CYAN, size=17)
-    tag('classical kernel', 0.73, 0.605, t, 0.5, AMBER, size=17)
-    caption('Steps balanced (max 500), 5 seeds each', 0.5, t, 4.0, size=17, color='#94a3b8')
+    caption('Head to head: who balances longer?', 0.55, t, 0.3, size=26, weight='bold')
+    tag('quantum agent', 0.27, 0.605, t, 0.5, CYAN, size=21)
+    tag('classical kernel', 0.73, 0.605, t, 0.5, AMBER, size=21)
+    caption('Average steps balanced (max 500), 5 runs each', 0.513, t, 4.0, size=18, color='#94a3b8')
     # returns per regime: groups of dots (5 seeds), cyan = quantum, amber = kernel
     b = seg(t, 4.0, 6.5)
     R = D['returns']                                     # {regime: {'q': [...], 'k': [...]}}
     regs = list(R)
-    base, top = 0.06, 0.46
+    base, top = 0.075, 0.44
     ax.plot([0.06, 0.94], [base, base], color=DIM, lw=1.2)
     ax.plot([0.06, 0.94], [top, top], color=DIM, lw=0.8, ls=(0, (2, 4)))
     names = {'uniform': 'uniform data', 'offline': 'fixed dataset', 'online': 'online replay'}
     for gi, rg in enumerate(regs):
-        tag(names[rg], 0.17 + gi * 0.30, 0.025, t, 4.2, INK, size=15)
-    tag('kernel ~4x better', 0.22, 0.475, t, 7.0, GREEN, size=15)
+        tag(names[rg], 0.17 + gi * 0.30, 0.04, t, 4.2, INK, size=19)
+    w4 = seg(t, 7.2, 7.8)
+    if w4 > 0:
+        ax.add_patch(FancyBboxPatch((0.075, 0.075), 0.19, 0.39, boxstyle='round,pad=0,rounding_size=0.015',
+                                    fc='none', ec=GREEN, lw=2, alpha=w4, zorder=8))
+        tag('4x better', 0.17, 0.445, t, 7.2, GREEN, size=19)
     for gi, rg in enumerate(regs):
         gx = 0.12 + gi * 0.30
         for side, key, col in ((0, 'q', CYAN), (1, 'k', AMBER)):
@@ -309,24 +313,70 @@ def scene5(t):
             mu = vals.mean() * b
             ax.plot([gx + side * 0.10 - 0.035, gx + side * 0.10 + 0.035], [base + (top - base) * mu] * 2,
                     color=col, lw=3, alpha=b, zorder=6)
+            if b > 0.05:
+                ax.text(gx + side * 0.10, base + (top - base) * mu + 0.022, f'{mu * 500:.0f}', color=col,
+                        fontsize=17, fontweight='bold', ha='center', va='bottom', alpha=b, zorder=7)
 
 
 def scene6(t):
     """The quantum orb and its amber shadow drift together and merge."""
     reset()
-    d = 0.18 * (1 - seg(t, 0.3, 2.8))
-    glow_dot(0.5 - d, 0.5, 0.06, CYAN, 1 - 0.5 * seg(t, 2.6, 3.2))
+    d = 0.18 * (1 - seg(t, 0.2, 2.2))
+    glow_dot(0.5 - d, 0.5, 0.06, CYAN, 1 - 0.5 * seg(t, 2.0, 2.6))
     glow_dot(0.5 + d, 0.5, 0.06, AMBER, 0.8)
-    if t > 2.8:
-        glow_dot(0.5, 0.5, 0.06 + 0.02 * seg(t, 2.8, 3.6), GREEN, seg(t, 2.8, 3.4))
-    caption('A classical algorithm matches the quantum one', 0.30, t, 2.9, size=26, weight='bold')
-    caption('Add-on study to Rodriguez-Grasa, Jerbi, Sanz & Sweke (arXiv:2609.16266)', 0.23, t, 3.2, size=15, color='#94a3b8')
-    caption('github.com/Zhussain13/qrl-dequantization-addon', 0.18, t, 3.2, size=17, color=CYAN)
-    fade = seg(t, 5.6, 6.4)
+    if t > 2.2:
+        glow_dot(0.5, 0.5, 0.06 + 0.02 * seg(t, 2.2, 3.0), GREEN, seg(t, 2.2, 2.8))
+    caption('Same task. No quantum computer needed.', 0.28, t, 2.6, size=28, weight='bold')
+    fade = 0.0
     ax.add_patch(Rectangle((0, 0), 1, 1, color=BG, alpha=fade, zorder=50))
 
 
-SCENES = [(scene1, 7.0), (scene2, 9.0), (scene3, 8.0), (scene4, 9.5), (scene5, 10.0), (scene6, 6.6)]
+def scene0(t):
+    """Opening question."""
+    reset()
+    d = 0.16 + 0.015 * np.sin(2.2 * t)
+    a = seg(t, 0.2, 1.0)
+    glow_dot(0.5 - d, 0.56, 0.055, CYAN, a)
+    glow_dot(0.5 + d, 0.56, 0.055, AMBER, a)
+    tag('quantum agent', 0.5 - d, 0.45, t, 0.8, CYAN, size=19)
+    tag('classical algorithm', 0.5 + d, 0.45, t, 0.8, AMBER, size=19)
+    caption('vs', 0.56, t, 1.0, size=30, color='#94a3b8', weight='bold')
+    caption('Can a classical algorithm', 0.83, t, 0.4, size=38, weight='bold')
+    caption('replace a quantum AI agent?', 0.76, t, 0.6, size=38, weight='bold')
+    caption('Putting a 2026 dequantization result to the test', 0.30, t, 1.6, size=21, color='#94a3b8')
+    caption('Rodriguez-Grasa, Jerbi, Sanz & Sweke  (arXiv:2609.16266)', 0.25, t, 1.9, size=16, color='#64748b')
+
+
+def scene7(t):
+    """Findings card."""
+    reset()
+    caption('What I found', 0.86, t, 0.2, size=36, weight='bold')
+    rows = [('In the paper\'s own setting, the classical kernel', 'scored ~4x higher than the quantum agent  (p = 0.007)'),
+            ('With real online RL data,', 'a classical kernel still came out ahead  (262 vs 116, p = 0.003)'),
+            ('Trainable quantum encodings shift the spectrum,', 'but a fixed classical kernel still keeps up')]
+    for i, (l1, l2) in enumerate(rows):
+        y = 0.70 - i * 0.15; t0 = 0.8 + i * 1.3
+        a = seg(t, t0, t0 + 0.5)
+        if a > 0:
+            ax.plot([0.10, 0.12, 0.155], [y + 0.0, y - 0.022, y + 0.03], color=GREEN, lw=5, alpha=a,
+                    solid_capstyle='round', solid_joinstyle='round', zorder=5)
+        caption(l1, y + 0.015, t, t0 + 0.1, size=21, x=0.19, ha='left', weight='bold')
+        caption(l2, y - 0.03, t, t0 + 0.2, size=19, x=0.19, ha='left', color='#cbd5e1')
+    caption('Code, data and full results', 0.20, t, 5.0, size=19, color='#94a3b8')
+    caption('github.com/Zhussain13/qrl-dequantization-addon', 0.15, t, 5.2, size=22, color=CYAN, weight='bold')
+    caption('Shaik Mohammed Zaheed Hussain', 0.07, t, 5.6, size=17, color='#64748b')
+
+
+def progress(k):
+    """Small chapter dots at the bottom edge for the five story scenes."""
+    if 1 <= k <= 5:
+        for j in range(5):
+            on = j == k - 1
+            ax.add_patch(Circle((0.44 + 0.03 * j, 0.007 + 0.004), 0.006 if on else 0.004,
+                                color=INK if on else DIM, zorder=45))
+
+
+SCENES = [(scene0, 4.5), (scene1, 7.0), (scene2, 9.0), (scene3, 8.0), (scene4, 9.5), (scene5, 11.0), (scene6, 4.0), (scene7, 8.5)]
 
 
 def fade_mask(t, dur):
@@ -343,7 +393,7 @@ def render(k):
     n = int(dur * FPS)
     for i in range(n):
         t = i / FPS
-        fn(t)
+        fn(t); progress(k)
         f = fade_mask(t, dur)
         if f < 1:
             ax.add_patch(Rectangle((0, 0), 1, 1, color=BG, alpha=1 - f, zorder=60))
@@ -356,7 +406,7 @@ def render(k):
 
 def still(k, t, path):
     fn, _ = SCENES[k]
-    fn(t); fig.savefig(path, facecolor=BG)
+    fn(t); progress(k); fig.savefig(path, facecolor=BG)
 
 
 if __name__ == '__main__':
