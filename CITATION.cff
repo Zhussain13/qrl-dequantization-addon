@@ -1,0 +1,34 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below, together with the base paper."
+title: "Surrogate-based dequantization of quantum Q-learning beyond uniform sampling and fixed encodings: an empirical add-on"
+authors:
+  - family-names: "Hussain"
+    given-names: "Shaik Mohammed Zaheed"
+    affiliation: "Department of Computer Science and Engineering, CMR Institute of Technology, Bengaluru, India"
+    email: "zaheed.h@cmrit.ac.in"
+    orcid: "https://orcid.org/0009-0003-8861-0064"
+repository-code: "https://github.com/Zhussain13/qrl-dequantization-addon"
+license: MIT
+date-released: "2026-12-03"
+keywords:
+  - quantum reinforcement learning
+  - dequantization
+  - classical surrogates
+  - kernel methods
+  - variational quantum circuits
+references:
+  - type: article
+    title: "Towards Surrogate Based Dequantization of Quantum Reinforcement Learning"
+    authors:
+      - family-names: "Rodriguez-Grasa"
+        given-names: "Pablo"
+      - family-names: "Jerbi"
+        given-names: "Sofiene"
+      - family-names: "Sanz"
+        given-names: "Mikel"
+      - family-names: "Sweke"
+        given-names: "Ryan"
+    year: 2026
+    identifiers:
+      - type: other
+        value: "arXiv:2609.16266"
