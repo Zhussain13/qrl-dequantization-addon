@@ -42,6 +42,9 @@ conditions. This repository does that.
   the *same* data (identical streams in the uniform and offline regimes; in the online regime each agent collects
   its own replay data with the same procedure) and differ only in the hypothesis class: a 4-qubit, 5-layer data re-uploading PQC versus
   kernel ridge regression. Three data regimes, two environments, 5 seeds each.
+* **Round 2 (this update):** a 10× stronger quantum baseline, 10 seeds with Holm-corrected tests, a measurement
+  of regression error inside FQI, and a scaling study from 2 to 12 qubits on an MDP with an exact Q*
+  ([details below](#round-2-stronger-baseline-10-seeds-and-a-scaling-study)).
 * **A self-contained NumPy implementation.** It includes a state-vector simulator with adjoint differentiation,
   checked against dense matrices, the parameter-shift rule and finite differences (`tests/test_core.py`).
 
@@ -126,12 +129,100 @@ With binary basis encoding the PQC kernel becomes the identity on the 16 states,
 tabular Q-learning and realizability holds trivially. This is a sanity check that the implementation recovers
 the theory's prediction exactly.
 
+## Round 2: stronger baseline, 10 seeds and a scaling study
+
+Round 1 left three obvious objections: the quantum agent was under-trained, 5 seeds with uncorrected tests are
+weak evidence, and 4 inputs say nothing about scaling. Round 2 addresses each one. All of it runs on a CPU; no
+quantum hardware is used.
+
+### 5. A 10× optimisation budget and 10 seeds
+
+The quantum agents now also get **1,000 Adam steps per FQI iteration** (`pqc_1k`, `pqc_ts_1k`) instead of 100,
+and every CartPole model has 10 seeds (5 for the two 1,000-step agents on offline data, where every model stalls).
+Greedy return, mean with bootstrap 95% CI:
+
+| Model | Uniform | Online | Offline |
+|---|---:|---:|---:|
+| Quantum, 100 steps | 52 [22, 93] | 159 [108, 225] | 110 [92, 131] |
+| Quantum, 1,000 steps | 148 [99, 199] | 108 [82, 137] | 104 [71, 139] |
+| Quantum, trainable encoding, 100 steps | 194 [141, 267] | 188 [129, 269] | 127 [93, 160] |
+| Quantum, trainable encoding, 1,000 steps | 180 [135, 239] | 114 [82, 151] | 136 [109, 172] |
+| Kernel, degeneracy weights | **347 [275, 417]** | 232 [129, 346] | 176 [107, 262] |
+| Kernel, uniform weights | 180 [126, 235] | 237 [161, 316] | 126 [69, 214] |
+| Kernel, prior-averaged (σ = 0.5) | 179 [130, 243] | **348 [263, 432]** | 146 [107, 189] |
+| Kernel, scalings learned classically | 167 [120, 246] | 275 [175, 380] | **313 [256, 371]** |
+
+![Round 2 CartPole results](figs/Fig5_round2_cartpole.png)
+
+**Pre-registered comparisons.** Each kernel was compared with the *stronger* (1,000-step) quantum agent of the
+matching kind: 15 Welch tests in total, Holm-corrected together. Four survive correction, all in favour of the
+kernel; none of the 15 favours the quantum agent:
+
+| Regime | Comparison | Difference | Hedges' *g* | *p* (Holm) |
+|---|---|---:|---:|---:|
+| Uniform | Kernel (degeneracy) vs quantum, 1,000 steps | +200 | 1.83 | 0.008 |
+| Uniform | Kernel (degeneracy) vs quantum trainable, 1,000 steps | +167 | 1.50 | 0.034 |
+| Online | Kernel (prior σ = 0.5) vs quantum trainable, 1,000 steps | +234 | 2.04 | 0.007 |
+| Offline | Kernel (scalings learned) vs quantum trainable, 1,000 steps | +177 | 1.96 | 0.005 |
+
+**More optimisation did not close the gap.** Ten times more steps helped the fixed-encoding agent under uniform
+sampling (52 → 148, *p* = 0.011 uncorrected) but it stayed far below the kernel (347), and it did not help
+anywhere else (the trainable agent and the online regime got slightly worse, not significantly).
+
+### 6. Where the gap comes from: regression error inside FQI
+
+FQI is a sequence of regression problems, so each run now logs the held-out error of every regression step
+against its Bellman targets (mean over iterations 10–30; for the round-1 models this is measured on seeds 5–9).
+
+![Regression error](figs/Fig6_regression_error.png)
+
+The kernels fit the Bellman targets **5–25 times more accurately** than the quantum models (uniform sampling:
+0.0006 for the degeneracy kernel vs 0.012 for the 1,000-step PQC), and 10× more Adam steps barely moved the
+PQC's error (0.0146 → 0.0120). The quantum model's problem is not too few steps but how hard it is to optimise.
+Kernel ridge regression solves each step exactly, which is precisely the property the base paper's algorithm
+relies on.
+
+### 7. Scaling from 2 to 12 qubits, against an exact Q*
+
+Dequantization is a statement about scaling, so `src/scaling.py` builds a family of MDPs where the input dimension
+*d* can grow and **Q\* is known in closed form**. The state is $s\in[-\pi,\pi]^d$, rewards come from a random
+*d*-qubit, 2-layer re-uploading PQC "teacher" (observables $Z_0$, $Z_1$ for the two actions), and after each step
+the state is kept with probability *p* = 0.5 or redrawn uniformly ("sticky reset"). With γ = 0.9,
+$Q^*(s,a)=r(s,a)+\gamma\,[\,pV(s)+(1-p)c\,]$ with $V(s)=\frac{\max_a r(s,a)+\gamma(1-p)c}{1-\gamma p}$ and
+$c=\frac{\mathbb E\max_a r}{1-\gamma}$. This is the paper's setting (uniform generative model, same encoding
+for teacher and learner), and the loss $\mathcal L(Q)=\mathbb E|Q^*-Q|/V_{\max}$ is measured exactly on 4,000
+held-out states. 3 teachers per *d*; *m* = samples per FQI iteration; 30 iterations.
+
+![Scaling study](figs/Fig7_scaling.png)
+
+| *d* (qubits) | 2 | 4 | 6 | 8 | 10 | 12 |
+|---|---:|---:|---:|---:|---:|---:|
+| Kernel, degeneracy weights (*m* = 4,000) | 0.017 | 0.012 | 0.035 | 0.035 | 0.159 | 0.195 |
+| Kernel, uniform weights (*m* = 4,000) | 0.017 | 0.015 | 0.097 | 0.095 | 0.269 | 0.226 |
+| **Kernel, degeneracy weights + constant (*m* = 4,000)** | **0.016** | **0.012** | **0.036** | **0.032** | **0.033** | **0.034** |
+| Quantum PQC, 300 steps (*m* = 2,000) | 0.020 | 0.032 | 0.020 | 0.039 | 0.026 (1 teacher) | – |
+| Kernel cost per iteration (s, *m* = 2,000) | 0.34 | 0.54 | 0.78 | 0.98 | 1.19 | 1.35 |
+| Simulated PQC cost per iteration (s, *m* = 2,000) | 0.53 | 1.6 | 5.0 | 26 | 159 | – |
+
+* **Uniform weights fail as *d* grows, as the theory predicts.** They violate the paper's eigenvalue-decay
+  assumption (7.5), and at *d* ≥ 10 their loss is stuck near 0.23–0.27 and does not improve with more samples.
+* **The degeneracy kernel also degrades at *d* ≥ 10, and the reason is the alignment condition.** Its weight on the
+  constant (zero-frequency) component is $(3/8)^d$, which vanishes exponentially, while Q\* carries a large
+  constant offset (the discounted future value). The kernel's prior is then misaligned with the target, exactly
+  the failure the paper's Condition 5 rules out.
+* **A one-line fix restores it.** Adding a constant to the kernel ($k+1$, i.e. raising the weight of the zero
+  frequency) brings the loss to **0.012–0.036 at every *d* up to 12**, flat in *d*, at the same cost. This is a
+  concrete, cheap instance of the open problem the authors flag: choosing the reweighting *w* so that alignment
+  holds.
+* With the fix the kernel matches the directly trained PQC at every size measured (0.02–0.04). Its cost grows
+  slowly with *d*; the PQC's simulated cost grows exponentially. (Simulation cost is not hardware cost; the point is
+  that the classical surrogate stays cheap, which is the paper's efficient-evaluation requirement.)
+
 ## My view
 
 The base paper shows that, when its sufficient conditions hold, quantum Q-learning cannot hold an exponential
-advantage over a classical surrogate. On these small benchmarks, the conclusion **seems to hold beyond the
-assumptions of the proof**. Because dequantization is a statement about scaling with problem size, and every
-experiment here uses 4 inputs, this is evidence at one size, not a scaling result:
+advantage over a classical surrogate. On these benchmarks the conclusion **seems to hold beyond the
+assumptions of the proof**, and round 2 makes this considerably firmer:
 
 1. **Leaving uniform sampling did not help the quantum model here.** With online replay the classical surrogate
    was still as good or better.
@@ -139,18 +230,24 @@ experiment here uses 4 inputs, this is evidence at one size, not a scaling resul
    keeps up. A closed-form prior-averaged kernel covers the trained frequencies, and learning the scalings
    classically is the natural counterpart of training the encoding.
 3. **The open question is the alignment condition, not realizability.** Which kernel weights work best changed
-   with the data regime. A practical rule for choosing *w*, which the authors flag as open, looks like the key
-   to making this dequantization work reliably.
+   with the data regime, and in the scaling study the only failure of the degeneracy kernel was a misaligned
+   constant component, fixed by adding a constant to the kernel. A practical rule for choosing *w*, which the
+   authors flag as open, looks like the key to making this dequantization work reliably.
+4. **The gap with trained quantum agents is an optimisation gap.** With 10× more steps the PQC's regression error
+   barely moved and the kernel still won every corrected comparison it was in. A kernel that solves each FQI step
+   exactly is not just as expressive, it is much easier to train.
 
 ## Limitations
 
-* Small benchmarks (CartPole, 4×4 FrozenLake), 4 inputs, noiseless state-vector simulation. No scaling study
-  over problem size, which is what dequantization is ultimately about.
-* 5 seeds per setting and 18 kernel-vs-quantum Welch tests with no multiple-comparison correction. With a
-  Bonferroni or Holm correction across all 18 tests (threshold 0.05/18 ≈ 0.0028), none of the reported differences,
-  including *p* = 0.003 and *p* = 0.007, would remain significant. Treat the *p*-values as indicative only.
-* The quantum agent's optimisation budget is fixed and modest (100 Adam steps of batch 128 per FQI iteration),
-  whereas kernel ridge regression is solved exactly. Part of the kernel's advantage is therefore optimisation.
+* CartPole and FrozenLake use 4 inputs; noiseless state-vector simulation throughout. The scaling study goes to
+  12 qubits on a synthetic MDP whose rewards come from a PQC of the same encoding, which favours realizability;
+  it says nothing about MDPs whose structure is unrelated to the circuit.
+* The round-1 tables (5 seeds, 18 uncorrected tests) are kept for reference: under a Holm correction none of
+  them would survive. Round 2 (10 seeds, 15 pre-registered, Holm-corrected tests) supersedes them.
+* The quantum agents' budget is at most 1,000 Adam steps (batch 128) per FQI iteration, and 300 in the scaling
+  study. Other optimisers, learning-rate schedules or warm starts might do better.
+* The PQC scaling run at *d* = 10 uses one teacher only (about 80 minutes per run on 2 CPU cores), and *d* = 12
+  was not simulated.
 * FrozenLake with binary basis encoding reduces the kernel to tabular Q-learning; it is a sanity check, not
   evidence about dequantization.
 * Both sides use FQI with a fixed number of regression steps per iteration. This keeps the comparison matched
@@ -161,11 +258,12 @@ experiment here uses 4 inputs, this is evidence at one size, not a scaling resul
 
 ## Next steps
 
-* A scaling study: synthetic MDPs with 2 to 12 inputs, measuring sample and time requirements of the kernel as the
-  input dimension grows.
-* A stronger quantum baseline: a larger optimisation budget and the deep-Q-network recipe of the original quantum
-  agents.
-* 10–20 seeds per setting with corrected significance tests.
+* Done in round 2: a scaling study (2–12 qubits), a 10× optimisation budget, 10 seeds with corrected tests.
+* A data-driven rule for the kernel weights *w* that guarantees alignment (the constant-offset fix generalised,
+  e.g. learning a few frequency-band weights by marginal likelihood).
+* Scaling beyond 12 inputs with random-feature approximations of the kernel, and MDPs whose rewards are not
+  generated by a PQC.
+* The deep-Q-network recipe of the original quantum agents, and a few runs on quantum hardware.
 
 ## Reproduce
 
@@ -176,11 +274,15 @@ python tests/test_core.py          # simulator, gradients and kernel realizabili
 ./run_all.sh                       # every experiment (a few hours on 2 CPU cores) + statistics + figures
 PYTHONPATH=src python src/fqi.py cartpole k_deg uniform 0    # a single run (about 1.5 minutes)
 PYTHONPATH=src python src/analyze.py                         # tables and figures from results/
+./run_round2.sh                                              # round 2: 1,000-step quantum agents, seeds 5-9
+python src/scaling.py kernel; python src/scaling.py bias; python src/scaling.py pqc   # scaling study
+python src/analyze_round2.py                                 # round-2 statistics and Fig5-Fig7
 python video/prepare.py && python video/render.py            # the explainer video, from real data
 ```
 
 All per-run outputs (returns, learning curves, held-out TD error, probe-state Q-values, trained parameters and
-encoding scalings) are in `results/fqi/`; the aggregate statistics are in `results/summary.json`.
+encoding scalings) are in `results/fqi/`; the aggregate statistics are in `results/summary.json` and
+`results/summary_round2.json`, and the scaling runs in `results/scaling/`.
 
 ## Repository layout
 
@@ -190,7 +292,9 @@ src/models.py         PQC Q-function, PQC kernels (degeneracy, uniform, prior-av
 src/envs.py           CartPole-v1 physics and FrozenLake 4x4, batched NumPy
 src/fqi.py            fitted Q-iteration for both model classes; uniform / offline / online data regimes
 src/realizability.py  fixed vs prior-averaged vs oracle kernels on PQCs with trained encodings
-src/analyze.py        statistics and figures
+src/analyze.py        statistics and figures (round 1)
+src/scaling.py        sticky-reset MDP with exact Q*, 2-12 qubits, kernels vs PQC
+src/analyze_round2.py round-2 statistics (Holm, Hedges' g, bootstrap CIs) and Fig5-Fig7
 docs/                 derivation of the closed-form kernels
 video/                data preparation and renderer for the explainer video
 results/, figs/, media/

@@ -5,3 +5,5 @@ video/out/*.tmp.mp4
 video/out/still_*.png
 video/out/scene_*.mp4
 video/out/list.txt
+results/scaling/pool_*.npz
+logs/

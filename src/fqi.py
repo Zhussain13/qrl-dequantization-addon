@@ -9,6 +9,12 @@ surrogate, 'Alice'), on CartPole and FrozenLake, under three data regimes:
 Usage: python src/fqi.py <env> <model> <regime> <seed>
   env    : cartpole | frozenlake | frozenlake_slip
   model  : pqc | pqc_ts (trainable encoding scalings) | k_deg | k_uni | k_prior<sigma> | k_ard | k_oracle
+           a suffix _1k on a PQC model (pqc_1k, pqc_ts_1k) gives it 1000 Adam steps per FQI iteration
+           instead of 100 (a 10x larger optimisation budget).
+
+Every run also logs, at each FQI iteration, the held-out regression error of the new estimate against the
+Bellman targets it was trained on (computed from the previous estimate on a fixed validation set). This
+separates how well each model class *fits the same targets* from how well the resulting policy performs.
 """
 import sys, os, json, time
 import numpy as np
@@ -163,10 +169,14 @@ def run(env_name, model, regime, seed, oracle_lam=None, log=True):
     rng = np.random.default_rng(seed)
     data_rng = np.random.default_rng(1000 + seed)        # identical data streams across models
     t0 = time.time()
+    n_steps = cfg['steps']
+    if model.endswith('_1k'):
+        n_steps = 1000
+    base = model[:-3] if model.endswith('_1k') else model
 
     # ---------------- model -----------------
     if model.startswith('pqc'):
-        pq = PQCQ(L, cfg['groups'], trainable_scaling=(model == 'pqc_ts'))
+        pq = PQCQ(L, cfg['groups'], trainable_scaling=(base == 'pqc_ts'))
         p = pq.init(rng); opt = Adam(pq.n_params, cfg['lr'])
         if 'init_beta_c' in cfg:                          # output scale/offset at initialisation
             p[pq.n_lam + pq.n_var:pq.n_lam + pq.n_var + nA] = cfg['init_beta_c'][0]
@@ -193,6 +203,7 @@ def run(env_name, model, regime, seed, oracle_lam=None, log=True):
     kcache = {}
     greedy = lambda s: (qfun(s) + 1e-9 * tie_rng.random((len(s), nA))).argmax(1)   # random tie-breaking
     hist = []
+    reg_err = []
     buf = None
     if regime == 'offline':
         buf = env.episodes(data_rng, None, cfg['m'], eps=1.0)
@@ -214,9 +225,11 @@ def run(env_name, model, regime, seed, oracle_lam=None, log=True):
         y = R + gamma * (~T) * qfun(S2).max(1)
         yn = y / V
         X = env.feat(S)
+        vs, va, vr, vs2, vt = val
+        yv = (vr + gamma * (~vt) * qfun(vs2).max(1)) / V          # held-out Bellman targets, previous estimate
         # ---------------- regression -----------------
         if model.startswith('pqc'):
-            for _ in range(cfg['steps']):
+            for _ in range(n_steps):
                 idx = rng.integers(0, len(X), cfg['batch'])
                 _, g = pq.loss_grad(p, X[idx], A[idx], yn[idx])
                 p = opt.step(p, g)
@@ -226,6 +239,7 @@ def run(env_name, model, regime, seed, oracle_lam=None, log=True):
                 if log:
                     print('learned encoding scalings', scales, flush=True)
             kq = KernelQ(kern, nA, cfg['ridge'], cache=kcache if regime == 'offline' else None).fit(X, A, yn)
+        reg_err.append(float(np.mean((qfun(vs)[np.arange(len(va)), va] / V - yv) ** 2)))
         if (k + 1) % 10 == 0 or k == cfg['iters'] - 1:
             ret = env.evaluate(greedy, 20, 99)
             # held-out temporal-difference error (normalised), a model-selection signal free of returns
@@ -242,7 +256,7 @@ def run(env_name, model, regime, seed, oracle_lam=None, log=True):
     LAST_QFUN = qfun                                     # kept for visualisation scripts
     final = env.evaluate(greedy, 50 if env_name == 'cartpole' else 200, 2024)
     out = dict(env=env_name, model=model, regime=regime, seed=seed, final_return=float(final.mean()),
-               hist=hist, time=time.time() - t0)
+               hist=hist, time=time.time() - t0, reg_err=reg_err, steps_per_iter=n_steps)
     if env_name != 'cartpole':
         out['loss_qstar'] = env.loss_vs_qstar(qfun)
     # greedy actions and Q-values on a fixed probe set, for model-to-model agreement
