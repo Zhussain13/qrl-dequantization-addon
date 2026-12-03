@@ -1,10 +1,10 @@
-"""Wordless explainer video (1080x1080, 30 fps). Every moving element is driven by real data from
+"""Explainer video (minimal captions) (1080x1080, 30 fps). Every moving element is driven by real data from
 this project (video/video_data.json, written by video/prepare.py): the encoding spectra, the
 learned Q-surfaces, the sampled datasets, the CartPole rollouts of the trained agents and the
 returns of every seed.
 
 Visual language: cyan = quantum agent (PQC), amber = classical kernel surrogate,
-rose = mismatch, green = agreement/success. No text anywhere.
+rose = mismatch, green = agreement/success. Short captions only.
 
 Usage: python video/render.py [scene ...]   -> video/out/scene_<k>.mp4, then video/out/addon.mp4
 """
@@ -52,6 +52,18 @@ def glow_dot(x, y, r, color, alpha=1.0, z=4):
     for k, a in ((3.0, 0.07), (2.0, 0.14), (1.4, 0.3)):
         ax.add_patch(Circle((x, y), r * k, color=color, alpha=a * alpha, lw=0, zorder=z))
     ax.add_patch(Circle((x, y), r, color=color, alpha=alpha, lw=0, zorder=z + 0.1))
+
+
+def caption(text, y, t, t0, t1=99, size=26, color=None, x=0.5, ha='center', weight='normal'):
+    """Short on-screen text that fades in at t0 and out at t1."""
+    a = seg(t, t0, t0 + 0.5) * (1 - seg(t, t1, t1 + 0.4))
+    if a > 0:
+        ax.text(x, y, text, color=color or INK, alpha=a, fontsize=size, ha=ha, va='center',
+                fontweight=weight, family='DejaVu Sans', zorder=40)
+
+
+def tag(text, x, y, t, t0, color, size=17, ha='center', t1=99):
+    caption(text, y, t, t0, t1, size=size, color=color, x=x, ha=ha)
 
 
 def cartpole(cx, cy, scale, x, th, color, alpha=1.0, force=0):
@@ -121,6 +133,9 @@ def scene1(t):
     glow_line(np.full(30, 0.5), ys, CYAN, lw=1.2, alpha=0.25 * a)
     glow_dot(0.5, 0.60 - 0.12 * k, 0.008, CYAN, a)
     cartpole(0.5, 0.18, 0.13, tr['x'][i], tr['th'][i], CYAN, alpha=a, force=(1 if tr['a'][i] else -1))
+    caption('A quantum agent learns to balance a pole', 0.94, t, 0.4, size=30, weight='bold')
+    tag('4-qubit circuit (PQC)', 0.3, 0.585, t, 1.2, CYAN)
+    tag('push left / right', 0.68, 0.53, t, 2.2, INK, size=15)
 
 
 def scene2(t):
@@ -132,6 +147,11 @@ def scene2(t):
     f = np.interp(xs, np.linspace(-1, 1, len(sl['q'])), sl['q'])
     f = (f - f.mean()) / (np.abs(f - f.mean()).max() + 1e-9)
     X = 0.1 + 0.8 * (xs + 1) / 2
+    caption("Its output is just a few waves added up", 0.965, t, 0.3, 4.3, size=27, weight='bold')
+    caption('A classical kernel rebuilds it from simple bumps', 0.965, t, 4.6, size=26, weight='bold')
+    tag('quantum Q-function', 0.9, 0.42, t, 3.0, CYAN, size=16, ha='right')
+    tag('classical copy', 0.9, 0.18, t, 5.2, AMBER, size=16, ha='right')
+    tag('data points', 0.1, 0.12, t, 5.2, AMBER, size=14, ha='left')
     # 1) orb + waves emerging
     a1 = seg(t, 0, 1.2)
     glow_dot(0.5, 0.86, 0.03 + 0.004 * np.sin(6 * t), CYAN, a1)
@@ -164,12 +184,18 @@ def scene2(t):
         glow_line(X, base + 0.12 * np.clip(recon, -1.3, 1.3), AMBER, lw=2.0, alpha=a3, z=4)
         if t > 7.6:
             glow_dot(0.5, 0.86, 0.03, GREEN, seg(t, 7.6, 8.3) * 0.8)
+            tag('same function, no quantum computer', 0.5, 0.06, t, 7.6, GREEN, size=19)
 
 
 def scene3(t):
     """Where the data comes from: uniform samples (the base paper's setting) vs correlated
     trajectories; the kernel's decision surface forms from each, next to the quantum agent's."""
     reset()
+    caption('Their proof assumes ideal data. I tested real data.', 0.95, t, 0.3, size=25, weight='bold')
+    tag("uniform samples (paper's setting)", 0.26, 0.86, t, 0.6, INK, size=16)
+    tag('real trajectories (my test)', 0.74, 0.86, t, 0.6, INK, size=16)
+    tag('kernel decision maps', 0.5, 0.375, t, 3.2, AMBER, size=15, t1=5.0)
+    tag("quantum agent's decision map", 0.5, 0.015 + 0.0, t, 5.4, CYAN, size=15)
     U = np.array(D['data_uniform']); T = np.array(D['data_traj'])
     boxes = [(0.06, 0.40), (0.54, 0.40)]
     w = h = 0.40
@@ -206,6 +232,13 @@ def scene4(t):
     grid, while the classical kernel keeps its fixed comb. The spectra no longer match (rose), yet
     both agents still balance the pole (real rollouts): the mismatch does not decide performance."""
     reset()
+    caption('Trainable encoding: the quantum spectrum shifts', 0.96, t, 0.3, 7.0, size=27, weight='bold')
+    caption('...yet the fixed classical kernel still keeps up', 0.96, t, 7.3, size=27, weight='bold')
+    tag('quantum frequencies (trained)', 0.05, 0.89, t, 0.8, CYAN, size=15, ha='left', t1=6.9)
+    tag('kernel frequencies (fixed)', 0.05, 0.50, t, 0.8, AMBER, size=15, ha='left')
+    tag('mismatch', 0.95, 0.66, t, 3.0, ROSE, size=14, ha='right', t1=7.2)
+    tag('quantum', 0.28, 0.06, t, 4.0, CYAN, size=15)
+    tag('kernel', 0.72, 0.06, t, 4.0, AMBER, size=15)
     fx = lambda f: 0.5 + f / 14.0
     fixed = D['comb_fixed']['pairs']; trained = D['comb_trained']['pairs']
     m = seg(t, 0.8, 3.6)
@@ -250,6 +283,10 @@ def scene5(t):
         frac = i / 500.0
         th = np.linspace(np.pi / 2, np.pi / 2 - 2 * np.pi * frac, 100)
         glow_line(cx + 0.045 * np.cos(th), 0.93 + 0.045 * np.sin(th), col, lw=2.0, alpha=a)
+    caption('Head to head on CartPole', 0.53, t, 0.3, size=24, weight='bold')
+    tag('quantum agent', 0.27, 0.605, t, 0.5, CYAN, size=17)
+    tag('classical kernel', 0.73, 0.605, t, 0.5, AMBER, size=17)
+    caption('Steps balanced (max 500), 5 seeds each', 0.5, t, 4.0, size=17, color='#94a3b8')
     # returns per regime: groups of dots (5 seeds), cyan = quantum, amber = kernel
     b = seg(t, 4.0, 6.5)
     R = D['returns']                                     # {regime: {'q': [...], 'k': [...]}}
@@ -257,6 +294,10 @@ def scene5(t):
     base, top = 0.06, 0.46
     ax.plot([0.06, 0.94], [base, base], color=DIM, lw=1.2)
     ax.plot([0.06, 0.94], [top, top], color=DIM, lw=0.8, ls=(0, (2, 4)))
+    names = {'uniform': 'uniform data', 'offline': 'fixed dataset', 'online': 'online replay'}
+    for gi, rg in enumerate(regs):
+        tag(names[rg], 0.17 + gi * 0.30, 0.025, t, 4.2, INK, size=15)
+    tag('kernel ~4x better', 0.22, 0.475, t, 7.0, GREEN, size=15)
     for gi, rg in enumerate(regs):
         gx = 0.12 + gi * 0.30
         for side, key, col in ((0, 'q', CYAN), (1, 'k', AMBER)):
@@ -278,11 +319,14 @@ def scene6(t):
     glow_dot(0.5 + d, 0.5, 0.06, AMBER, 0.8)
     if t > 2.8:
         glow_dot(0.5, 0.5, 0.06 + 0.02 * seg(t, 2.8, 3.6), GREEN, seg(t, 2.8, 3.4))
-    fade = seg(t, 4.0, 5.0)
+    caption('A classical algorithm matches the quantum one', 0.30, t, 2.9, size=26, weight='bold')
+    caption('Add-on study to Rodriguez-Grasa, Jerbi, Sanz & Sweke (arXiv:2609.16266)', 0.23, t, 3.2, size=15, color='#94a3b8')
+    caption('github.com/Zhussain13/qrl-dequantization-addon', 0.18, t, 3.2, size=17, color=CYAN)
+    fade = seg(t, 5.6, 6.4)
     ax.add_patch(Rectangle((0, 0), 1, 1, color=BG, alpha=fade, zorder=50))
 
 
-SCENES = [(scene1, 7.0), (scene2, 9.0), (scene3, 8.0), (scene4, 9.5), (scene5, 10.0), (scene6, 5.0)]
+SCENES = [(scene1, 7.0), (scene2, 9.0), (scene3, 8.0), (scene4, 9.5), (scene5, 10.0), (scene6, 6.6)]
 
 
 def fade_mask(t, dur):

@@ -8,7 +8,7 @@ Shaik Mohammed Zaheed Hussain · Department of CSE, CMR Institute of Technology,
 
 <p align="center"><img src="media/preview.gif" width="420" alt="Animated summary: a quantum agent and its classical kernel surrogate balancing the pole side by side, then the returns of every seed"></p>
 
-<p align="center"><a href="media/qrl_dequantization_addon.mp4">Watch the 48-second wordless explainer (MP4)</a></p>
+<p align="center"><a href="media/qrl_dequantization_addon.mp4">Watch the 50-second explainer video (MP4)</a></p>
 
 ## Background
 
