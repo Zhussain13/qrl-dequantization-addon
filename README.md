@@ -13,9 +13,10 @@ Shaik Mohammed Zaheed Hussain · Department of CSE, CMR Institute of Technology,
 ## Background
 
 The base paper replaces quantum Q-learning with a classical algorithm, kernelised fitted Q-iteration (FQI),
-whose kernel is built from the frequency spectrum of the quantum circuit's data encoding. It proves that, under
-stated conditions, the classical algorithm learns a Q-function at least as good as the best one the circuit can
-express (a "relative-to-best" dequantization). The proof covers:
+whose kernel is built from the frequency spectrum of the quantum circuit's data encoding. It gives *sufficient
+conditions* under which the classical algorithm provably learns a Q-function at least as good as the best one the
+circuit can express (a "relative-to-best" dequantization). Besides conditions on the kernel weights (eigenvalue
+decay, alignment with the Bellman targets, efficient evaluation) and Bellman closure, the analysis assumes:
 
 * **uniformly random state–action samples** from a generative model (their Assumption 5.1), and
 * **fixed data encodings** (their Section 4 lists trainable encodings as out of scope).
@@ -38,14 +39,15 @@ conditions. This repository does that.
   $\prod_j[\tfrac12+\tfrac12\cos(\mu\delta_j)e^{-\sigma^2\delta_j^2/2}]^L$
   ([derivation](docs/closed_form_kernel.md)).
 * **A matched experimental protocol.** The quantum agent and its classical surrogate run the *same* FQI loop on
-  the *same* data stream and differ only in the hypothesis class: a 4-qubit, 5-layer data re-uploading PQC versus
+  the *same* data (identical streams in the uniform and offline regimes; in the online regime each agent collects
+  its own replay data with the same procedure) and differ only in the hypothesis class: a 4-qubit, 5-layer data re-uploading PQC versus
   kernel ridge regression. Three data regimes, two environments, 5 seeds each.
 * **A self-contained NumPy implementation.** It includes a state-vector simulator with adjoint differentiation,
   checked against dense matrices, the parameter-shift rule and finite differences (`tests/test_core.py`).
 
 ## Results
 
-### 1. Fixed encoding: the classical kernel matches or beats quantum Q-learning
+### 1. Fixed encoding: the classical kernel matches or beats a quantum agent trained under the same FQI protocol
 
 CartPole, greedy return (maximum 500), mean ± 95% CI over 5 seeds. *p*: Welch's t-test against the quantum agent.
 
@@ -57,11 +59,16 @@ CartPole, greedy return (maximum 500), mean ± 95% CI over 5 seeds. *p*: Welch's
 
 ![Fixed encoding results](figs/Fig1_fixed_encoding.png)
 
-* Under uniform sampling, the regime the theorem covers, the classical surrogate is not just as good: it is
-  **about four times better** than the quantum agent with the same encoding and the same data.
+* Under uniform sampling, the regime the theorem covers, the classical surrogate scored higher than the quantum
+  agent with the same encoding and the same data (298 vs 73). **This gap is partly optimisation, not only model
+  class:** kernel ridge regression solves each regression step exactly, while the PQC gets a fixed budget of
+  100 Adam steps per iteration. The theorem compares against the *best* PQC, so the kernel beating an
+  under-trained PQC is expected; the result to take away is that it at least matches it.
 * With online replay, which the theorem does not cover, the uniform-weight kernel is still better
   (*p* = 0.003). Which weights work best depends on the data regime, so the reweighting vector *w*, which the
-  paper's alignment condition (Condition 5) is about, matters in practice.
+  paper's alignment condition (Condition 5) is about, matters in practice. Note that uniform weights do not decay,
+  so this kernel does not satisfy the paper's Assumption 7.5 as the input dimension grows; at this size it works
+  well anyway.
 * With a fixed random-policy dataset every model stalls at about 100 steps. **Data coverage, not the model
   class, is the bottleneck there.**
 * The kernel does not copy the quantum policy. Their greedy actions agree on only 50–77% of probe states, so
@@ -99,6 +106,9 @@ Random 4-input, 3-layer PQC functions with trained scalings λ ~ N(1, s²), fitt
 With 4,000 samples and a spread of s = 0.6, the relative test error is 0.051 for the fixed kernel, 0.005 for
 the closed-form prior-averaged kernel (σ = 0.3) and 0.0025 for an oracle kernel that knows the trained scalings.
 The prior-averaged kernel stays within a factor of 2–3 of the oracle without knowing the trained circuit.
+Unlike the oracle kernel, it is not guaranteed to contain the trained circuit's functions exactly, so these numbers
+are best read as an empirical estimate of the approximation error β_K of the paper's Appendix H (relaxing Bellman
+closure), which the authors leave to be controlled problem by problem.
 
 ### 4. FrozenLake: the paper's exact loss against Q*
 
@@ -118,12 +128,14 @@ the theory's prediction exactly.
 
 ## My view
 
-The base paper shows that, in its setting, quantum Q-learning cannot hold an exponential advantage over a
-classical surrogate. These experiments suggest the conclusion **travels further than the proof**:
+The base paper shows that, when its sufficient conditions hold, quantum Q-learning cannot hold an exponential
+advantage over a classical surrogate. On these small benchmarks, the conclusion **seems to hold beyond the
+assumptions of the proof**. Because dequantization is a statement about scaling with problem size, and every
+experiment here uses 4 inputs, this is evidence at one size, not a scaling result:
 
-1. **Leaving uniform sampling does not rescue the quantum model.** With online replay the classical surrogate
-   is still as good or better.
-2. **Trainable encodings change the spectrum but not the outcome.** On these tasks a kernel fixed in advance
+1. **Leaving uniform sampling did not help the quantum model here.** With online replay the classical surrogate
+   was still as good or better.
+2. **Trainable encodings changed the spectrum but not the outcome.** On these tasks a kernel fixed in advance
    keeps up. A closed-form prior-averaged kernel covers the trained frequencies, and learning the scalings
    classically is the natural counterpart of training the encoding.
 3. **The open question is the alignment condition, not realizability.** Which kernel weights work best changed
@@ -132,12 +144,28 @@ classical surrogate. These experiments suggest the conclusion **travels further 
 
 ## Limitations
 
-* Small benchmarks (CartPole, 4×4 FrozenLake), 5 seeds per setting, noiseless state-vector simulation.
+* Small benchmarks (CartPole, 4×4 FrozenLake), 4 inputs, noiseless state-vector simulation. No scaling study
+  over problem size, which is what dequantization is ultimately about.
+* 5 seeds per setting and 18 kernel-vs-quantum Welch tests with no multiple-comparison correction. With a
+  Bonferroni or Holm correction across all 18 tests (threshold 0.05/18 ≈ 0.0028), none of the reported differences,
+  including *p* = 0.003 and *p* = 0.007, would remain significant. Treat the *p*-values as indicative only.
+* The quantum agent's optimisation budget is fixed and modest (100 Adam steps of batch 128 per FQI iteration),
+  whereas kernel ridge regression is solved exactly. Part of the kernel's advantage is therefore optimisation.
+* FrozenLake with binary basis encoding reduces the kernel to tabular Q-learning; it is a sanity check, not
+  evidence about dequantization.
 * Both sides use FQI with a fixed number of regression steps per iteration. This keeps the comparison matched
   but is not the deep-Q-network recipe of the original quantum agents. The PQC agents here are weaker than the
   best published quantum CartPole agents, so these results compare *hypothesis classes under one learner*, not
   state-of-the-art agents.
 * γ = 0.99 on CartPole and 0.9 on FrozenLake; inputs scaled to [−π/2, π/2].
+
+## Next steps
+
+* A scaling study: synthetic MDPs with 2 to 12 inputs, measuring sample and time requirements of the kernel as the
+  input dimension grows.
+* A stronger quantum baseline: a larger optimisation budget and the deep-Q-network recipe of the original quantum
+  agents.
+* 10–20 seeds per setting with corrected significance tests.
 
 ## Reproduce
 
