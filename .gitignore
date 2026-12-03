@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+video/out/*.tmp.mp4
+video/out/still_*.png
+video/out/scene_*.mp4
+video/out/list.txt
