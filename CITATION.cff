@@ -9,7 +9,7 @@ authors:
     orcid: "https://orcid.org/0009-0003-8861-0064"
 repository-code: "https://github.com/Zhussain13/qrl-dequantization-addon"
 license: MIT
-version: "2.0"
+version: "3.0"
 date-released: "2026-12-04"
 keywords:
   - quantum reinforcement learning
