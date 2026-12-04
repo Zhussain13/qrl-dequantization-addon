@@ -7,3 +7,4 @@ video/out/scene_*.mp4
 video/out/list.txt
 results/scaling/pool_*.npz
 logs/
+video/out/

@@ -18,7 +18,7 @@ Shaik Mohammed Zaheed Hussain · Department of CSE, CMR Institute of Technology,
 
 <p align="center"><img src="media/preview.gif" width="420" alt="Animated summary: a quantum agent and its classical kernel surrogate balancing the pole side by side, then the returns of every seed"></p>
 
-<p align="center"><a href="media/qrl_dequantization_addon.mp4">Watch the 1-minute explainer video (MP4)</a></p>
+<p align="center"><a href="media/qrl_dequantization_rounds1-3.mp4"><b>Watch the cinematic explainer, rounds 1–3 (98 s, MP4)</b></a> · <a href="media/qrl_dequantization_addon.mp4">original round-1 video (1 min)</a></p>
 
 ## Background
 
@@ -383,6 +383,7 @@ python src/analyze_round2.py                                 # round-2 statistic
 ./run_round3.sh                                              # round 3: learned band weights (CartPole + scaling)
 python src/analyze_round3.py                                 # round-3 statistics and Fig8-Fig9
 python video/prepare.py && python video/render.py            # the explainer video, from real data
+python video/vfx.py && python video/vfx.py join             # the cinematic rounds 1-3 video (silent; the soundtrack is muxed separately)
 ```
 
 All per-run outputs (returns, learning curves, held-out TD error, probe-state Q-values, trained parameters and

@@ -7,6 +7,8 @@ Visual language: cyan = quantum agent (PQC), amber = classical kernel surrogate,
 rose = mismatch, green = agreement/success. Short captions only.
 
 Usage: python video/render.py [scene ...]   -> video/out/scene_<k>.mp4, then video/out/addon.mp4
+       python video/render.py stills        -> two stills per scene for checking
+Scenes 0-6 tell round 1; scenes 7-11 of the list add rounds 2 and 3 (data from results/summary_round*.json).
 """
 import json, os, sys, subprocess
 import numpy as np
@@ -343,7 +345,7 @@ def scene0(t):
     caption('vs', 0.56, t, 1.0, size=30, color='#94a3b8', weight='bold')
     caption('Can a classical algorithm', 0.83, t, 0.4, size=38, weight='bold')
     caption('replace a quantum AI agent?', 0.76, t, 0.6, size=38, weight='bold')
-    caption('Putting a 2026 dequantization result to the test', 0.30, t, 1.6, size=21, color='#94a3b8')
+    caption('Putting a 2026 dequantization result to the test, in three rounds', 0.30, t, 1.6, size=21, color='#94a3b8')
     caption('Rodriguez-Grasa, Jerbi, Sanz & Sweke  (arXiv:2609.16266)', 0.25, t, 1.9, size=16, color='#64748b')
 
 
@@ -367,8 +369,181 @@ def scene7(t):
     caption('Shaik Mohammed Zaheed Hussain', 0.07, t, 5.6, size=17, color='#64748b')
 
 
+
+# ----------------------------------------------------------------------------------------- rounds 2 and 3
+# Data for these scenes is read straight from the experiment summaries (results/summary_round2.json and
+# results/summary_round3.json, plus the per-run scaling files for the learned weights).
+from math import comb
+R2 = json.load(open('results/summary_round2.json'))
+R3 = json.load(open('results/summary_round3.json'))
+
+
+def _learned_mass(d=12, teacher='pqc'):
+    import glob
+    pre = '' if teacher == 'pqc' else 'mlp_'
+    a0, out = 3 / 8, []
+    for f in sorted(glob.glob(f'results/scaling/{pre}k_band_d{d}_m4000_s*.json')):
+        th = np.array(json.load(open(f))['weights'][-1]['theta'])
+        m = np.array([th[k] * a0 ** (d - k) * comb(d, k) * (1 - a0) ** k for k in range(d + 1)])
+        out.append(m / m.sum())
+    deg = np.array([a0 ** (d - k) * comb(d, k) * (1 - a0) ** k for k in range(d + 1)])
+    return deg, np.mean(out, 0)
+
+
+DEG12, LEARN12 = _learned_mass()
+
+
+def chip(text, t, t0=0.0, t1=99, color='#94a3b8', x=0.035, y=0.935):
+    a = seg(t, t0, t0 + 0.4) * (1 - seg(t, t1, t1 + 0.3))
+    if a > 0:
+        ax.add_patch(FancyBboxPatch((x, y), 0.15, 0.04, boxstyle='round,pad=0.004,rounding_size=0.02',
+                                    fc='none', ec=color, lw=1.4, alpha=a, zorder=44))
+        ax.text(x + 0.075, y + 0.02, text, color=color, alpha=a, fontsize=15, ha='center', va='center',
+                fontweight='bold', family='DejaVu Sans', zorder=45)
+
+
+def scene8(t):
+    """Round 2: the quantum agent gets 10x more training; returns over 10 seeds."""
+    reset(); chip('ROUND 2', t, 0.1, color=GREEN)
+    caption('Was it a fair fight?', 0.86, t, 0.3, 3.4, size=34, weight='bold')
+    caption('I gave the quantum agent 10x more training', 0.86, t, 3.7, size=29, weight='bold')
+    U = R2['cartpole']['uniform']
+    rows = [('Quantum, 100 steps', U['pqc'], '#1e6f95', 1.0), ('Quantum, 1,000 steps', U['pqc_1k'], CYAN, 4.2),
+            ('Classical kernel', U['k_deg'], AMBER, 1.6)]
+    x0, x1 = 0.12, 0.88
+    for i, (name, r, col, t0) in enumerate(rows):
+        y = 0.64 - i * 0.15
+        g = seg(t, t0, t0 + 1.4)
+        tag(name, x0, y + 0.045, t, t0 - 0.3, col, size=19, ha='left')
+        ax.add_patch(Rectangle((x0, y - 0.018), (x1 - x0), 0.036, color=DIM, alpha=0.35, zorder=2))
+        w = (x1 - x0) * r['mean'] / 500 * g
+        ax.add_patch(Rectangle((x0, y - 0.018), w, 0.036, color=col, alpha=0.9, zorder=3))
+        for j, v in enumerate(r['returns']):
+            ax.add_patch(Circle((x0 + (x1 - x0) * v / 500 * g, y - 0.04), 0.005, color=col, alpha=0.6 * g, zorder=4))
+        if g > 0.95:
+            caption(f"{r['mean']:.0f}", y, t, t0 + 1.3, size=22, x=x0 + w + 0.015, ha='left', weight='bold', color=col)
+    caption('Average steps balanced (max 500)  ·  dots = 10 separate runs', 0.25, t, 2.0, size=17, color='#94a3b8')
+    caption('15 planned tests, corrected for multiple comparisons:', 0.16, t, 6.2, size=20)
+    caption('4 significant, all in favour of the classical kernel', 0.11, t, 6.7, size=22, color=GREEN, weight='bold')
+
+
+def scene9(t):
+    """Round 2: why the kernel wins, regression error per FQI step (log scale)."""
+    reset(); chip('ROUND 2', t, 0.0, color=GREEN)
+    caption('Why does the classical kernel win?', 0.88, t, 0.3, size=32, weight='bold')
+    caption('It fits each learning step ~20x more accurately', 0.81, t, 1.0, size=24, color='#cbd5e1')
+    E = R2['regression_error']['uniform']
+    bars = [('Quantum\n100 steps', E['pqc']['mean'], '#1e6f95'), ('Quantum\n1,000 steps', E['pqc_1k']['mean'], CYAN),
+            ('Classical\nkernel', E['k_deg']['mean'], AMBER)]
+    lo, hi = np.log10(2e-4), np.log10(3e-2)
+    base, top = 0.18, 0.68
+    for i, (name, v, col) in enumerate(bars):
+        x = 0.26 + i * 0.24
+        g = seg(t, 1.6 + 0.5 * i, 3.0 + 0.5 * i)
+        h = (top - base) * (np.log10(v) - lo) / (hi - lo) * g
+        ax.add_patch(FancyBboxPatch((x - 0.07, base), 0.14, max(h, 1e-4), boxstyle='round,pad=0,rounding_size=0.01',
+                                    fc=col, ec='none', alpha=0.9, zorder=3))
+        tag(name, x, base - 0.06, t, 1.4, col, size=18)
+        if g > 0.95:
+            caption(f'{v:.4f}', base + h + 0.03, t, 3.0 + 0.5 * i, size=19, x=x, color=col, weight='bold')
+    caption('error vs the targets (log scale, lower is better)', 0.72, t, 1.6, size=16, color='#94a3b8')
+    caption('10x more training barely moves the quantum fit', 0.05, t, 4.6, size=21, color=ROSE)
+
+
+def _ymap(v, lo=np.log10(0.007), hi=np.log10(0.35), y0=0.2, y1=0.72):
+    return y0 + (y1 - y0) * (np.log10(v) - lo) / (hi - lo)
+
+
+def scene10(t):
+    """Round 2 scaling failure at 10+ qubits, then the Round 3 fix (learned weights)."""
+    reset()
+    chip('ROUND 2', t, 0.0, 6.0, color=GREEN); chip('ROUND 3', t, 6.3, color=AMBER)
+    caption('Bigger problems: 2 to 12 qubits', 0.90, t, 0.3, 5.8, size=32, weight='bold')
+    caption('Round 3: learn the kernel weights from data', 0.90, t, 6.4, size=30, weight='bold')
+    S = R3['scaling']['pqc']
+    ds = [2, 4, 6, 8, 10, 12]
+    X = lambda d: 0.14 + 0.72 * (d - 2) / 10
+    ax.plot([0.14, 0.86], [0.2, 0.2], color=DIM, lw=1.2, zorder=2)
+    for d in ds:
+        tag(str(d), X(d), 0.165, t, 0.4, '#94a3b8', size=16)
+    tag('qubits / inputs', 0.5, 0.125, t, 0.4, '#94a3b8', size=16)
+    caption('error vs the exact answer (log scale, lower is better)', 0.80, t, 0.6, 5.8, size=16, color='#94a3b8')
+
+    def series(key, m, col, t0, t1, lw=2.5, mk=None):
+        dd = [d for d in ds if m in S.get(key, {}).get(str(d), {})]
+        g = seg(t, t0, t1)
+        if g <= 0 or not dd:
+            return
+        xs = np.array([X(d) for d in dd]); ys = np.array([_ymap(S[key][str(d)][m]['loss']) for d in dd])
+        xe = xs[0] + (xs[-1] - xs[0]) * g
+        xx = np.linspace(xs[0], xe, 60); yy = np.interp(xx, xs, ys)
+        glow_line(xx, yy, col, lw=lw)
+        for x, y in zip(xs, ys):
+            if x <= xe + 1e-6:
+                if mk == 's':
+                    ax.add_patch(Rectangle((x - 0.008, y - 0.008), 0.016, 0.016, color=col, zorder=6))
+                else:
+                    glow_dot(x, y, 0.007, col)
+    series('pqc', '2000', CYAN, 0.8, 2.6, lw=1.8, mk='s')
+    tag('quantum model', X(10), _ymap(0.026) + 0.045, t, 2.4, CYAN, size=17)
+    series('k_deg', '4000', '#b7791f', 2.0, 4.0)
+    tag('fixed kernel', X(10) - 0.03, _ymap(0.159) + 0.01, t, 3.8, '#d69e2e', size=17, ha='right')
+    if t > 4.3:
+        a = seg(t, 4.3, 4.8) * (1 - seg(t, 6.0, 6.5))
+        ax.add_patch(Circle((X(11), _ymap(0.175)), 0.07, fill=False, ec=ROSE, lw=2.5, alpha=a, zorder=8))
+    caption('At 10+ qubits the fixed kernel breaks', 0.06, t, 4.5, 6.0, size=22, color=ROSE, weight='bold')
+    series('k_band', '4000', GREEN, 6.8, 9.0, lw=3.2)
+    tag('learned weights', X(12), _ymap(0.015) - 0.04, t, 8.8, GREEN, size=19, ha='right')
+    caption('Lowest error at every size, and better than the quantum model', 0.06, t, 9.4, size=21,
+            color=GREEN, weight='bold')
+
+
+def scene11(t):
+    """Round 3: where the learned kernel puts its weight (12 inputs)."""
+    reset(); chip('ROUND 3', t, 0.0, color=AMBER)
+    caption('What the rule learns', 0.88, t, 0.3, size=32, weight='bold')
+    caption('Fixed weights: spread over complex patterns', 0.80, t, 0.8, 4.6, size=22, color='#d69e2e')
+    caption('Learned: almost all on simple patterns', 0.80, t, 5.0, size=22, color=GREEN, weight='bold')
+    g = seg(t, 4.2, 6.2)
+    vals = (1 - g) * DEG12 + g * LEARN12
+    col = AMBER if g < 0.5 else GREEN
+    base, top = 0.2, 0.68
+    n = len(vals)
+    for k, v in enumerate(vals):
+        x = 0.12 + 0.76 * k / (n - 1)
+        h = (top - base) * v * seg(t, 1.0 + 0.05 * k, 2.2 + 0.05 * k) / 0.75
+        ax.add_patch(FancyBboxPatch((x - 0.022, base), 0.044, max(min(h, top - base), 1e-4),
+                                    boxstyle='round,pad=0,rounding_size=0.006', fc=col, ec='none', alpha=0.9, zorder=3))
+        tag(str(k), x, base - 0.03, t, 0.8, '#94a3b8', size=15)
+    tag('how many inputs interact (12-qubit problem)', 0.5, base - 0.075, t, 0.8, '#94a3b8', size=16)
+    tag('share of the kernel\'s weight', 0.12, top + 0.03, t, 0.8, '#94a3b8', size=15, ha='left')
+    sh = LEARN12[:3].sum() * 100
+    caption(f'{sh:.0f}% of the learned weight is on 0-2 interacting inputs', 0.06, t, 6.6, size=21, color=GREEN)
+
+
+def scene12(t):
+    """Findings card for all three rounds."""
+    reset()
+    caption('Three rounds of testing', 0.89, t, 0.2, size=36, weight='bold')
+    rows = [('Round 1: the classical kernel kept up', 'with real RL data and with trainable quantum encodings', CYAN),
+            ('Round 2: still true with 10x more quantum training', '10 runs each, corrected tests, ~20x better fit per step', GREEN),
+            ('Round 3: a rule to learn the kernel weights', 'lowest error up to 12 qubits, ahead of the quantum model', AMBER)]
+    for i, (l1, l2, col) in enumerate(rows):
+        y = 0.74 - i * 0.14; t0 = 0.7 + i * 1.3
+        a = seg(t, t0, t0 + 0.5)
+        if a > 0:
+            ax.plot([0.08, 0.10, 0.135], [y + 0.0, y - 0.022, y + 0.03], color=col, lw=5, alpha=a,
+                    solid_capstyle='round', solid_joinstyle='round', zorder=5)
+        caption(l1, y + 0.016, t, t0 + 0.1, size=22, x=0.17, ha='left', weight='bold')
+        caption(l2, y - 0.03, t, t0 + 0.2, size=18, x=0.17, ha='left', color='#cbd5e1')
+    caption('Honest limits: no gain in CartPole scores; small, simulated problems', 0.33, t, 4.9, size=18,
+            color='#94a3b8')
+    caption('Code, data and full results', 0.22, t, 5.8, size=19, color='#94a3b8')
+    caption('github.com/Zhussain13/qrl-dequantization-addon', 0.17, t, 6.0, size=22, color=CYAN, weight='bold')
+    caption('Shaik Mohammed Zaheed Hussain', 0.09, t, 6.4, size=17, color='#64748b')
+
 def progress(k):
-    """Small chapter dots at the bottom edge for the five story scenes."""
+    """Small chapter dots at the bottom edge for the five story scenes (round 1)."""
     if 1 <= k <= 5:
         for j in range(5):
             on = j == k - 1
@@ -376,7 +551,9 @@ def progress(k):
                                 color=INK if on else DIM, zorder=45))
 
 
-SCENES = [(scene0, 4.5), (scene1, 7.0), (scene2, 9.0), (scene3, 8.0), (scene4, 9.5), (scene5, 11.0), (scene6, 4.0), (scene7, 8.5)]
+SCENES = [(scene0, 4.5), (scene1, 7.0), (scene2, 9.0), (scene3, 8.0), (scene4, 9.5), (scene5, 11.0), (scene6, 4.0),
+          (scene8, 10.0), (scene9, 7.5), (scene10, 12.5), (scene11, 9.0), (scene12, 10.0)]
+# scene7 (the round-1 findings card) is superseded by scene12
 
 
 def fade_mask(t, dur):
