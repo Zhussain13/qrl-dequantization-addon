@@ -7,7 +7,7 @@ is known in closed form, and measures the base paper's loss L(Q) = E_{(s,a)~U} |
 The "sticky-reset" MDP (any d):
   * states s in [-pi/2, pi/2]^d, two actions;
   * reward r(s, a) = <O_a> of a random d-qubit, L-layer data re-uploading PQC (the "teacher"), rescaled to
-    [-1, 1], so the reward lies in Bob's PQC model class and in the PQC kernel's RKHS;
+    [-1, 1], so the reward lies in the quantum learner's PQC model class and in the PQC kernel's RKHS;
   * transitions: with probability p the state stays, otherwise it is redrawn uniformly (from a fixed pool of
     60,000 uniform states whose teacher rewards are precomputed; the last 4,000 are held out for testing).
 For this MDP the Bellman optimality equation has the closed-form solution
@@ -22,7 +22,7 @@ Learners (Algorithm 1 of the base paper: fresh uniform samples every iteration):
   k_degb: k_deg plus a constant (extra weight on the zero frequency, i.e. a bias term). Under degeneracy
           weights the zero frequency's weight shrinks like (3/8)^d, so a constant offset in Q* - which the PQC's
           trainable output bias fits for free - becomes expensive in the RKHS norm: a concrete instance of the
-          paper's alignment condition. Raising w_0 is a valid choice of reweighting for Alice.
+          paper's alignment condition. Raising w_0 is a valid choice of reweighting for the classical learner.
   k_uni : PQC kernel with uniform weights on every distinct frequency - violates Assumption 7.5 as d grows
   pqc   : the PQC itself (same architecture as the teacher), trained by Adam, 300 steps per iteration
 

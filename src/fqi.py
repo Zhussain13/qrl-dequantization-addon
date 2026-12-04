@@ -1,5 +1,5 @@
-"""Fitted Q-iteration with a PQC (quantum Q-learning, 'Bob') or a PQC-inspired kernel (classical
-surrogate, 'Alice'), on CartPole and FrozenLake, under three data regimes:
+"""Fitted Q-iteration with a PQC (quantum Q-learning) or a PQC-inspired kernel (classical
+surrogate), on CartPole and FrozenLake, under three data regimes:
 
   uniform : Algorithm 1 of Rodriguez-Grasa et al. (2026) - fresh uniform state-action samples from a
             generative model at every iteration (the regime their guarantees cover);

@@ -6,6 +6,14 @@
 Shaik Mohammed Zaheed Hussain · Department of CSE, CMR Institute of Technology, Bengaluru ·
 [ORCID 0009-0003-8861-0064](https://orcid.org/0009-0003-8861-0064)
 
+> **Status.** Round 1 (fixed and trainable encodings, three data regimes, CartPole and FrozenLake) and
+> **Round 2** (a 10× stronger quantum baseline, 10 seeds with corrected tests, and a 2–12 qubit scaling study)
+> are both complete. Round 2 is in [its own section](#round-2-stronger-baseline-10-seeds-and-a-scaling-study).
+>
+> This is independent follow-up work and is not affiliated with the authors of the base paper. All code,
+> experiments, figures and text in this repository are my own; no code from the base paper's authors is used. Equation, assumption and condition numbers refer to arXiv:2609.16266 v1, and the
+> paper's results are only restated where needed to explain what is being tested.
+
 <p align="center"><img src="media/preview.gif" width="420" alt="Animated summary: a quantum agent and its classical kernel surrogate balancing the pole side by side, then the returns of every seed"></p>
 
 <p align="center"><a href="media/qrl_dequantization_addon.mp4">Watch the 1-minute explainer video (MP4)</a></p>
@@ -49,6 +57,9 @@ conditions. This repository does that.
   checked against dense matrices, the parameter-shift rule and finite differences (`tests/test_core.py`).
 
 ## Results
+
+*Sections 1–4 are round 1 (5 seeds, uncorrected p-values). Section 5 repeats the CartPole comparisons with 10
+seeds, a stronger quantum baseline and Holm-corrected tests, and supersedes the round-1 statistics.*
 
 ### 1. Fixed encoding: the classical kernel matches or beats a quantum agent trained under the same FQI protocol
 
@@ -185,7 +196,7 @@ relies on.
 ### 7. Scaling from 2 to 12 qubits, against an exact Q*
 
 Dequantization is a statement about scaling, so `src/scaling.py` builds a family of MDPs where the input dimension
-*d* can grow and **Q\* is known in closed form**. The state is $s\in[-\pi,\pi]^d$, rewards come from a random
+*d* can grow and **Q\* is known in closed form**. The state is $s\in[-\pi/2,\pi/2]^d$, rewards come from a random
 *d*-qubit, 2-layer re-uploading PQC "teacher" (observables $Z_0$, $Z_1$ for the two actions), and after each step
 the state is kept with probability *p* = 0.5 or redrawn uniformly ("sticky reset"). With γ = 0.9,
 $Q^*(s,a)=r(s,a)+\gamma\,[\,pV(s)+(1-p)c\,]$ with $V(s)=\frac{\max_a r(s,a)+\gamma(1-p)c}{1-\gamma p}$ and
