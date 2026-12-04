@@ -9,6 +9,8 @@ surrogate), on CartPole and FrozenLake, under three data regimes:
 Usage: python src/fqi.py <env> <model> <regime> <seed>
   env    : cartpole | frozenlake | frozenlake_slip
   model  : pqc | pqc_ts (trainable encoding scalings) | k_deg | k_uni | k_prior<sigma> | k_ard | k_oracle
+           | k_band (band weights and ridge chosen by marginal likelihood, round 3; see bandkernel.py)
+           | k_bandr (ablation: band weights learned, ridge kept at the default)
            a suffix _1k on a PQC model (pqc_1k, pqc_ts_1k) gives it 1000 Adam steps per FQI iteration
            instead of 100 (a 10x larger optimisation budget).
 
@@ -21,6 +23,9 @@ import numpy as np
 from envs import (cp_step, cp_reset, cp_uniform, cp_features, cp_evaluate,
                   fl_model, fl_qstar, fl_features)
 from models import PQCQ, KernelQ, Adam, pqc_kernel, prior_kernel
+from bandkernel import BandKernel
+
+BAND_REFIT = (1, 5, 15, 30)
 
 OUT = 'results/fqi'
 LAST_QFUN = None
@@ -193,6 +198,8 @@ def run(env_name, model, regime, seed, oracle_lam=None, log=True):
         elif model == 'k_ard':           # encoding scalings learned classically (see below)
             scales = np.ones(4 if env_name == 'cartpole' else 4)
             kern = lambda A, B: pqc_kernel(A, B, np.tile(scales, (L, 1)))
+        elif model in ('k_band', 'k_bandr'):
+            kern = BandKernel(4, L)
         elif model == 'k_oracle':
             lam = np.asarray(oracle_lam)
             kern = lambda A, B: pqc_kernel(A, B, lam)
@@ -238,7 +245,14 @@ def run(env_name, model, regime, seed, oracle_lam=None, log=True):
                 scales[:] = tune_scales(X, A, yn, L, nA, cfg['ridge'], np.random.default_rng(seed))
                 if log:
                     print('learned encoding scalings', scales, flush=True)
-            kq = KernelQ(kern, nA, cfg['ridge'], cache=kcache if regime == 'offline' else None).fit(X, A, yn)
+            ridge = cfg['ridge']
+            if model in ('k_band', 'k_bandr'):
+                if k in BAND_REFIT:
+                    kern.fit_weights(X, A, yn, nA, np.random.default_rng(500 + seed + k))
+                    kcache.clear()
+                if model == 'k_band' and kern.ridge is not None:
+                    ridge = kern.ridge
+            kq = KernelQ(kern, nA, ridge, cache=kcache if regime == 'offline' else None).fit(X, A, yn)
         reg_err.append(float(np.mean((qfun(vs)[np.arange(len(va)), va] / V - yv) ** 2)))
         if (k + 1) % 10 == 0 or k == cfg['iters'] - 1:
             ret = env.evaluate(greedy, 20, 99)
@@ -264,6 +278,8 @@ def run(env_name, model, regime, seed, oracle_lam=None, log=True):
     out['probe_q'] = qfun(probe).tolist()
     if model == 'k_ard':
         out['scales'] = scales.tolist()
+    if model in ('k_band', 'k_bandr'):
+        out['band_weights'] = kern.history
     if model.startswith('pqc'):
         out['params'] = p.tolist()
         out['lambdas'] = pq.lambdas(p).tolist()

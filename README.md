@@ -6,9 +6,11 @@
 Shaik Mohammed Zaheed Hussain · Department of CSE, CMR Institute of Technology, Bengaluru ·
 [ORCID 0009-0003-8861-0064](https://orcid.org/0009-0003-8861-0064)
 
-> **Status.** Round 1 (fixed and trainable encodings, three data regimes, CartPole and FrozenLake) and
-> **Round 2** (a 10× stronger quantum baseline, 10 seeds with corrected tests, and a 2–12 qubit scaling study)
-> are both complete. Round 2 is in [its own section](#round-2-stronger-baseline-10-seeds-and-a-scaling-study).
+> **Status.** Round 1 (fixed and trainable encodings, three data regimes, CartPole and FrozenLake),
+> **Round 2** (a 10× stronger quantum baseline, 10 seeds with corrected tests, and a 2–12 qubit scaling study) and
+> **Round 3** (a data-driven rule for the kernel weights, tested on a second problem family) are complete.
+> See [Round 2](#round-2-stronger-baseline-10-seeds-and-a-scaling-study) and
+> [Round 3](#round-3-choosing-the-kernel-weights-from-data).
 >
 > This is independent follow-up work and is not affiliated with the authors of the base paper. All code,
 > experiments, figures and text in this repository are my own; no code from the base paper's authors is used. Equation, assumption and condition numbers refer to arXiv:2609.16266 v1, and the
@@ -53,6 +55,9 @@ conditions. This repository does that.
 * **Round 2 (this update):** a 10× stronger quantum baseline, 10 seeds with Holm-corrected tests, a measurement
   of regression error inside FQI, and a scaling study from 2 to 12 qubits on an MDP with an exact Q*
   ([details below](#round-2-stronger-baseline-10-seeds-and-a-scaling-study)).
+* **Round 3:** a general, cheap rule for the kernel weights *w* (the paper's alignment question): split the
+  kernel into bands by interaction order and choose one weight per band by marginal likelihood
+  ([details below](#round-3-choosing-the-kernel-weights-from-data)).
 * **A self-contained NumPy implementation.** It includes a state-vector simulator with adjoint differentiation,
   checked against dense matrices, the parameter-shift rule and finite differences (`tests/test_core.py`).
 
@@ -229,6 +234,88 @@ held-out states. 3 teachers per *d*; *m* = samples per FQI iteration; 30 iterati
   slowly with *d*; the PQC's simulated cost grows exponentially. (Simulation cost is not hardware cost; the point is
   that the classical surrogate stays cheap, which is the paper's efficient-evaluation requirement.)
 
+## Round 3: choosing the kernel weights from data
+
+Round 2 showed that the kernel failed at 10–12 qubits because its weights were misaligned with Q\*, and that a
+hand-picked fix (adding a constant) repaired it. Round 3 turns that fix into a general rule and tests it on a
+problem that is *not* built from a quantum circuit.
+
+### 8. The rule: band weights by marginal likelihood
+
+For the RX re-uploading encoding the degeneracy kernel is a product over inputs,
+$k(z,z')=\prod_j\cos^{2L}(\delta_j/2)$. Each factor splits into its constant part $a_0=\binom{2L}{L}/4^L$ and the
+rest $g_j$, and expanding the product groups the frequencies by **interaction order** *k* (how many inputs carry a
+non-zero frequency):
+
+$$k(z,z')=\sum_{k=0}^{d}B_k(z,z'),\qquad B_k=a_0^{\,d-k}\,e_k(g_1,\dots,g_d),$$
+
+with $e_k$ the elementary symmetric polynomials. Every band is a valid kernel, so
+$K_\theta=\sum_k\theta_kB_k$ with $\theta_k\ge0$ is a reweighting *w* in the sense of the paper's Eq. (4.26). It
+keeps the product structure (cost $O(d^2)$ per entry, no enumeration of the exponentially many frequencies);
+$\theta=1$ is the degeneracy kernel and a larger $\theta_0$ is round 2's constant fix.
+
+**Rule:** choose $\theta$ (and the ridge) by maximising the Gaussian-process marginal likelihood of the current
+Bellman targets on an 800-point subsample, at FQI iterations 2, 6 and 16 (and 31 on CartPole) (`src/bandkernel.py`). It needs no access
+to the quantum model, no rollouts and no hand tuning; each refit takes a few seconds.
+
+### 9. Results on the two scaling problems (exact Q\*)
+
+Same sticky-reset MDP as round 2, with two reward generators: the random PQC of round 2, and a **random tanh
+network** (32 hidden units), which lies outside the PQC model class and the kernel's RKHS. Loss
+$\mathcal L(Q)/V_{\max}$ against the exact Q\*, mean of 3 MDPs per *d*, kernels at *m* = 4,000, PQC at *m* = 2,000
+(300 Adam steps per iteration):
+
+| *d* (qubits) | 2 | 4 | 6 | 8 | 10 | 12 |
+|---|---:|---:|---:|---:|---:|---:|
+| **PQC rewards:** degeneracy weights | 0.017 | 0.012 | 0.035 | 0.035 | 0.159 | 0.195 |
+| + constant (round 2) | 0.016 | 0.012 | 0.036 | 0.032 | 0.033 | 0.034 |
+| **weights learned (round 3)** | **0.017** | **0.010** | **0.018** | **0.011** | **0.021** | **0.015** |
+| quantum PQC | 0.020 | 0.032 | 0.020 | 0.039 | 0.026 | – |
+| **Tanh-network rewards:** degeneracy weights | 0.012 | 0.012 | 0.039 | 0.042 | 0.116 | 0.113 |
+| + constant (round 2) | 0.012 | 0.012 | 0.050 | 0.043 | 0.026 | 0.051 |
+| **weights learned (round 3)** | **0.013** | **0.011** | **0.012** | **0.027** | **0.014** | **0.012** |
+| quantum PQC | 0.022 | 0.041 | 0.038 | 0.070 | – | – |
+
+![Learned kernel weights](figs/Fig8_learned_weights.png)
+
+* **The learned weights give the lowest loss at every size on both problems** (within 0.001 of the best at
+  *d* = 2), with errors of 0.010–0.027 up to 12 qubits, where the fixed degeneracy weights reach 0.11–0.20. With
+  1,000 instead of 4,000 samples the learned kernel stays at 0.012–0.025 (`results/summary_round3.json`).
+* **It also beats the directly trained quantum model on both problems**, by a factor of 1.1–3.9 at the sizes
+  where the PQC was run, including the tanh-network problem where neither model class contains the rewards.
+* **What it learns is simple and consistent.** The learned kernel puts 78–100% of its weight on interaction
+  orders 0–2 (the constant, single inputs and pairs) at every *d*, whereas the degeneracy weights put most of
+  theirs on high orders (only 0.2% on orders 0–2 at *d* = 12). The degeneracy kernel's prior is concentrated on
+  frequencies the targets barely use, which is the misalignment the paper's Condition 5 rules out; learning the
+  band weights moves that mass back to where the targets are.
+* Cost: about 2× the fixed kernel per iteration (refits included), still 1.9–12 s per iteration at *m* = 4,000 for 2–12 inputs (PQC-reward runs).
+
+### 10. CartPole: the rule does not improve returns there
+
+On CartPole (4 inputs, 10 seeds per regime) the same rule did **not** improve the greedy return:
+
+| Regime | Kernel, degeneracy w | Learned w + ridge (the rule) | Learned w, ridge fixed (post hoc) | Quantum, 1,000 steps | Quantum trainable, 1,000 steps |
+|---|---:|---:|---:|---:|---:|
+| Uniform | **347** [277, 418] | 210 [157, 281] | 221 [164, 297] | 148 [99, 198] | 180 [135, 238] |
+| Online | 232 [132, 344] | 121 [81, 172] | **300** [199, 397] | 108 [82, 139] | 114 [82, 149] |
+| Offline | 175 [106, 260] | 155 [115, 195] | **191** [105, 303] | 104 [71, 136] | 136 [109, 172] |
+
+![Round 3 CartPole](figs/Fig9_round3_cartpole.png)
+
+* Under uniform sampling the learned weights fit the Bellman targets better (held-out regression error 0.0003 vs
+  0.0006) but the greedy return is lower (210 vs 347; *p* = 0.016 uncorrected, not significant after a Holm
+  correction over the 18 CartPole comparisons). On CartPole a better Q-fit does not always give a better policy.
+* On trajectory data (online, offline), letting the marginal likelihood also pick the ridge chose a very small
+  ridge and overfitted the correlated samples (regression error 0.008 vs 0.002 online). Keeping the default ridge
+  and learning only the band weights, an ablation added after seeing this, gave the best online and offline
+  returns, but no CartPole difference survives the correction, so this is a hint, not a result.
+* No version of the rule did worse than the 1,000-step quantum agents in any regime.
+
+**Summary of round 3.** Measured the way the base paper measures success, by the distance to Q\*, choosing the
+weights from data works: it fixes the alignment failure at every size tested, on a problem outside the PQC class
+too. Measured by CartPole returns it gives no reliable gain, and its ridge should not be learned from correlated
+trajectory data.
+
 ## My view
 
 The base paper shows that, when its sufficient conditions hold, quantum Q-learning cannot hold an exponential
@@ -242,8 +329,10 @@ assumptions of the proof**, and round 2 makes this considerably firmer:
    classically is the natural counterpart of training the encoding.
 3. **The open question is the alignment condition, not realizability.** Which kernel weights work best changed
    with the data regime, and in the scaling study the only failure of the degeneracy kernel was a misaligned
-   constant component, fixed by adding a constant to the kernel. A practical rule for choosing *w*, which the
-   authors flag as open, looks like the key to making this dequantization work reliably.
+   constant component, fixed by adding a constant to the kernel. Round 3 gives a general version of that fix,
+   band weights chosen by marginal likelihood, which reached the lowest loss against Q\* at every size up to 12
+   qubits on two problem families, one of them outside the PQC class. It did not improve CartPole returns, so it
+   is a step towards the authors' open question, not a full answer.
 4. **The gap with trained quantum agents is an optimisation gap.** With 10× more steps the PQC's regression error
    barely moved and the kernel still won every corrected comparison it was in. A kernel that solves each FQI step
    exactly is not just as expressive, it is much easier to train.
@@ -257,6 +346,9 @@ assumptions of the proof**, and round 2 makes this considerably firmer:
   them would survive. Round 2 (10 seeds, 15 pre-registered, Holm-corrected tests) supersedes them.
 * The quantum agents' budget is at most 1,000 Adam steps (batch 128) per FQI iteration, and 300 in the scaling
   study. Other optimisers, learning-rate schedules or warm starts might do better.
+* Round 3's rule was designed after seeing round 2's failure mode, and its CartPole ablation (ridge fixed) was
+  added after seeing the first CartPole result; both are labelled as such. The scaling problems use 3 MDPs per
+  size.
 * The PQC scaling run at *d* = 10 uses one teacher only (about 80 minutes per run on 2 CPU cores), and *d* = 12
   was not simulated.
 * FrozenLake with binary basis encoding reduces the kernel to tabular Q-learning; it is a sanity check, not
@@ -270,8 +362,8 @@ assumptions of the proof**, and round 2 makes this considerably firmer:
 ## Next steps
 
 * Done in round 2: a scaling study (2–12 qubits), a 10× optimisation budget, 10 seeds with corrected tests.
-* A data-driven rule for the kernel weights *w* that guarantees alignment (the constant-offset fix generalised,
-  e.g. learning a few frequency-band weights by marginal likelihood).
+* Done in round 3: a data-driven rule for the band weights. Open: a version that is robust on correlated
+  trajectory data (e.g. choosing the ridge by held-out TD error) and a guarantee that it satisfies Condition 5.
 * Scaling beyond 12 inputs with random-feature approximations of the kernel, and MDPs whose rewards are not
   generated by a PQC.
 * The deep-Q-network recipe of the original quantum agents, and a few runs on quantum hardware.
@@ -288,12 +380,14 @@ PYTHONPATH=src python src/analyze.py                         # tables and figure
 ./run_round2.sh                                              # round 2: 1,000-step quantum agents, seeds 5-9
 python src/scaling.py kernel; python src/scaling.py bias; python src/scaling.py pqc   # scaling study
 python src/analyze_round2.py                                 # round-2 statistics and Fig5-Fig7
+./run_round3.sh                                              # round 3: learned band weights (CartPole + scaling)
+python src/analyze_round3.py                                 # round-3 statistics and Fig8-Fig9
 python video/prepare.py && python video/render.py            # the explainer video, from real data
 ```
 
 All per-run outputs (returns, learning curves, held-out TD error, probe-state Q-values, trained parameters and
 encoding scalings) are in `results/fqi/`; the aggregate statistics are in `results/summary.json` and
-`results/summary_round2.json`, and the scaling runs in `results/scaling/`.
+`results/summary_round2.json` and `results/summary_round3.json`, and the scaling runs in `results/scaling/`.
 
 ## Repository layout
 
@@ -306,6 +400,8 @@ src/realizability.py  fixed vs prior-averaged vs oracle kernels on PQCs with tra
 src/analyze.py        statistics and figures (round 1)
 src/scaling.py        sticky-reset MDP with exact Q*, 2-12 qubits, kernels vs PQC
 src/analyze_round2.py round-2 statistics (Holm, Hedges' g, bootstrap CIs) and Fig5-Fig7
+src/bandkernel.py     round 3: band decomposition of the PQC kernel, weights by marginal likelihood
+src/analyze_round3.py round-3 statistics and Fig8-Fig9
 docs/                 derivation of the closed-form kernels
 video/                data preparation and renderer for the explainer video
 results/, figs/, media/
